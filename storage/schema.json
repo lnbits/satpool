@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "tables": {
+    "pools": {
+      "fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "wallet",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "buy_in",
+          "type": "integer"
+        },
+        {
+          "name": "haircut",
+          "type": "integer"
+        },
+        {
+          "name": "closing_date",
+          "type": "integer"
+        },
+        {
+          "name": "created_at",
+          "type": "integer"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        }
+      ]
+    },
+    "tickets": {
+      "fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "pool",
+          "type": "string"
+        },
+        {
+          "name": "address",
+          "type": "string"
+        },
+        {
+          "name": "paid",
+          "type": "boolean"
+        },
+        {
+          "name": "failed",
+          "type": "boolean"
+        }
+      ]
+    },
+    "outgoing": {
+      "fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "pool",
+          "type": "string"
+        }
+      ]
+    }
+  }
+}

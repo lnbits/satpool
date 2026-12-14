@@ -1,0 +1,226 @@
+{
+  "id": "satpool",
+  "name": "Sat Pool",
+  "short_description": "Run timed pools with Lightning buy-ins and automatic winner payments.",
+  "tile": "/ext-assets/satpool/assets/icon.png",
+  "version": "0.1.0",
+  "min_lnbits_version": "1.7.1",
+  "extension_type": "wasm",
+  "contributors": [
+    {
+      "name": "arcbtc",
+      "uri": "https://github.com/arcbtc",
+      "role": "Contributor"
+    }
+  ],
+  "license": "MIT",
+  "wasm": {
+    "module": "wasm/satpool.wasm",
+    "wit": "wasm/satpool.wit",
+    "world": "satpool",
+    "exports": [
+      {
+        "name": "list-wallets",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "pools",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "create-pool",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "delete-pool",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "reconcile",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "display",
+        "visibility": "public",
+        "sync": true
+      },
+      {
+        "name": "join",
+        "visibility": "public",
+        "sync": true
+      },
+      {
+        "name": "check",
+        "visibility": "public",
+        "sync": true
+      },
+      {
+        "name": "record-payment",
+        "visibility": "event",
+        "sync": true
+      },
+      {
+        "name": "draw",
+        "visibility": "event",
+        "sync": true
+      }
+    ]
+  },
+  "events": {
+    "onInvoicePaid": "record-payment"
+  },
+  "ui_routes": [
+    {
+      "path": "/satpool",
+      "auth": "user",
+      "entrypoint": "ui/index.html"
+    },
+    {
+      "path": "/satpool/{pool}",
+      "auth": "public",
+      "entrypoint": "ui/index.html",
+      "path_params": {
+        "pool": "pool"
+      }
+    }
+  ],
+  "api_routes": [
+    {
+      "method": "GET",
+      "path": "/wallets",
+      "export": "list-wallets",
+      "auth": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/pools",
+      "export": "pools",
+      "auth": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/pools",
+      "export": "create-pool",
+      "auth": "user"
+    },
+    {
+      "method": "DELETE",
+      "path": "/pools/{pool}",
+      "export": "delete-pool",
+      "auth": "user",
+      "path_params": {
+        "pool": "pool"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/pools/{pool}/reconcile",
+      "export": "reconcile",
+      "auth": "user",
+      "path_params": {
+        "pool": "pool"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/pools/{pool}",
+      "export": "display",
+      "auth": "public",
+      "path_params": {
+        "pool": "pool"
+      },
+      "ownerContext": {
+        "table": "pools",
+        "idParam": "pool"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/join",
+      "export": "join",
+      "auth": "public",
+      "ownerContext": {
+        "table": "pools",
+        "idParam": "pool"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/status/{pool}/{hash}",
+      "export": "check",
+      "auth": "public",
+      "path_params": {
+        "pool": "pool",
+        "hash": "hash"
+      },
+      "ownerContext": {
+        "table": "pools",
+        "idParam": "pool"
+      }
+    }
+  ],
+  "permissions": [
+    {
+      "id": "ext.storage.read",
+      "description": "Read pools, tickets and payout records."
+    },
+    {
+      "id": "ext.storage.write",
+      "description": "Record pools, purchases and payout decisions."
+    },
+    {
+      "id": "wallet.list",
+      "description": "Select an owned Lightning wallet."
+    },
+    {
+      "id": "utils.basic",
+      "description": "Validate invoice amounts and draw winners using random bytes."
+    },
+    {
+      "id": "wallet.create_invoice_public",
+      "description": "Create buy-in invoices for the selected pool.",
+      "policies": [
+        {
+          "table": "pools",
+          "wallet_field": "wallet"
+        }
+      ]
+    },
+    {
+      "id": "wallet.invoice_status",
+      "description": "Verify each buy-in before adding the player."
+    },
+    {
+      "id": "wallet.pay_invoice",
+      "description": "Resolve Lightning addresses before issuing a buy-in invoice."
+    },
+    {
+      "id": "wallet.pay_invoice_background",
+      "description": "Pay the winner and 2% of the fee to LNbits under a separate grant."
+    },
+    {
+      "id": "wallet.payments.refresh",
+      "description": "Allow the owner to reconcile a pending payout."
+    },
+    {
+      "id": "scheduler.user",
+      "description": "Close pools and pay winners once a minute.",
+      "policies": [
+        {
+          "handler": "draw",
+          "cron_expression": "* * * * *",
+          "timezone": "UTC",
+          "max_jobs_per_user": 1
+        }
+      ]
+    }
+  ],
+  "tags": [
+    "gambling"
+  ]
+}
