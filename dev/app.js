@@ -172,9 +172,7 @@ const admin = {
 
 function game(pool, port) {
   const id = pool.id
-  let timer,
-    refresh,
-    checking = false
+  let timer, refresh
   return {
     render: publicView,
     data() {
@@ -210,18 +208,22 @@ function game(pool, port) {
         this.satspot = format(await call('/pools/' + id), 'YYYY-MM-DD HH:mm')
       },
       async joinGame() {
-        if (this.saving) return
+        if (this.saving || this.qr.show || this.satspot.closed) return
+        // Match the exact address normalization used when saving the ticket.
+        const address = this.lnaddress
+          .trim()
+          .replace(/[A-Z]/g, c => c.toLowerCase())
         this.saving = true
         try {
           const data = await call('/join', 'POST', {
             pool: id,
-            ln_address: this.lnaddress
+            ln_address: address
           })
-          this.qr = {...data, show: true}
+          this.qr = {...data, address, show: true, checking: false}
           timer = setInterval(this.check, 3000)
           await request({
             action: 'payment.subscribe',
-            subscriptionId: 'ticket',
+            subscriptionId: data.payment_hash,
             paymentHash: data.payment_hash
           })
         } finally {
@@ -238,18 +240,19 @@ function game(pool, port) {
       },
       unsubscribe() {
         clearInterval(timer)
+        if (!this.qr.payment_hash) return
         return request({
           action: 'payment.unsubscribe',
-          subscriptionId: 'ticket'
+          subscriptionId: this.qr.payment_hash
         })
       },
       async check() {
-        if (checking || !this.qr.show) return
-        checking = true
-        const hash = this.qr.payment_hash
+        const ticket = this.qr
+        if (ticket.checking || !ticket.show) return
+        ticket.checking = true
         try {
-          const status = await call('/status/' + id + '/' + hash)
-          if (hash !== this.qr.payment_hash) return
+          const status = await call('/status/' + id + '/' + ticket.payment_hash)
+          if (!ticket.show || ticket !== this.qr) return
           if (status.paid) {
             this.qr.show = false
             this.paymentTick = true
@@ -261,9 +264,9 @@ function game(pool, port) {
             error(new Error('Payment failed or expired.'))
           }
         } catch (e) {
-          error(e)
+          if (ticket.show && ticket === this.qr) error(e)
         } finally {
-          checking = false
+          ticket.checking = false
         }
       },
       async copyText() {

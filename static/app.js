@@ -437,7 +437,7 @@ return function render(_ctx, _cache) {
 }
 })()
 const publicView = (()=>{
-const { toDisplayString: _toDisplayString, createElementVNode: _createElementVNode, resolveComponent: _resolveComponent, withCtx: _withCtx, createVNode: _createVNode, createTextVNode: _createTextVNode, openBlock: _openBlock, createBlock: _createBlock, createCommentVNode: _createCommentVNode, normalizeStyle: _normalizeStyle, resolveDirective: _resolveDirective, withDirectives: _withDirectives, Fragment: _Fragment, createElementBlock: _createElementBlock } = Vue
+const { toDisplayString: _toDisplayString, createElementVNode: _createElementVNode, resolveComponent: _resolveComponent, withCtx: _withCtx, createVNode: _createVNode, createTextVNode: _createTextVNode, withModifiers: _withModifiers, withKeys: _withKeys, openBlock: _openBlock, createBlock: _createBlock, createCommentVNode: _createCommentVNode, normalizeStyle: _normalizeStyle, resolveDirective: _resolveDirective, withDirectives: _withDirectives, Fragment: _Fragment, createElementBlock: _createElementBlock } = Vue
 
 const _hoisted_1 = { class: "q-my-none q-mb-xl" }
 const _hoisted_2 = ["textContent"]
@@ -457,7 +457,8 @@ const _hoisted_15 = ["textContent"]
 const _hoisted_16 = { class: "q-gutter-md" }
 const _hoisted_17 = { class: "q-my-none" }
 const _hoisted_18 = ["textContent"]
-const _hoisted_19 = { class: "row q-mt-lg" }
+const _hoisted_19 = ["textContent"]
+const _hoisted_20 = { class: "row q-mt-lg" }
 
 return function render(_ctx, _cache) {
   const _component_center = _resolveComponent("center")
@@ -574,8 +575,10 @@ return function render(_ctx, _cache) {
                     type: "text",
                     modelValue: _ctx.lnaddress,
                     "onUpdate:modelValue": $event => ((_ctx.lnaddress) = $event),
+                    readonly: _ctx.saving || _ctx.qr.show,
+                    onKeydown: _withKeys(_withModifiers(_ctx.joinGame, ["prevent"]), ["enter"]),
                     required: ""
-                  }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue"]),
+                  }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "readonly", "onKeydown"]),
                   _createVNode(_component_q_btn, {
                     outline: "",
                     class: "q-mt-lg",
@@ -679,7 +682,7 @@ return function render(_ctx, _cache) {
     _createVNode(_component_q_dialog, {
       modelValue: _ctx.qr.show,
       "onUpdate:modelValue": $event => ((_ctx.qr.show) = $event),
-      onHide: _ctx.unsubscribe,
+      onBeforeHide: _ctx.unsubscribe,
       position: "top"
     }, {
       default: _withCtx(() => [
@@ -700,7 +703,11 @@ return function render(_ctx, _cache) {
               _: 1 /* STABLE */
             }),
             _cache[13] || (_cache[13] = _createElementVNode("div", { class: "text-h6 q-mb-md" }, "Pay this invoice to join the game", -1 /* CACHED */)),
-            _createElementVNode("div", _hoisted_19, [
+            _createElementVNode("div", {
+              class: "text-body2",
+              textContent: _toDisplayString(_ctx.qr.address)
+            }, null, 8 /* PROPS */, _hoisted_19),
+            _createElementVNode("div", _hoisted_20, [
               _createVNode(_component_q_btn, {
                 outline: "",
                 color: "grey",
@@ -729,7 +736,7 @@ return function render(_ctx, _cache) {
         })
       ]),
       _: 1 /* STABLE */
-    }, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "onHide"]),
+    }, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "onBeforeHide"]),
     _createVNode(_component_q_dialog, {
       modelValue: _ctx.paymentTick,
       "onUpdate:modelValue": $event => ((_ctx.paymentTick) = $event),
@@ -922,9 +929,7 @@ const admin = {
 
 function game(pool, port) {
   const id = pool.id
-  let timer,
-    refresh,
-    checking = false
+  let timer, refresh
   return {
     render: publicView,
     data() {
@@ -960,18 +965,22 @@ function game(pool, port) {
         this.satspot = format(await call('/pools/' + id), 'YYYY-MM-DD HH:mm')
       },
       async joinGame() {
-        if (this.saving) return
+        if (this.saving || this.qr.show || this.satspot.closed) return
+        // Match the exact address normalization used when saving the ticket.
+        const address = this.lnaddress
+          .trim()
+          .replace(/[A-Z]/g, c => c.toLowerCase())
         this.saving = true
         try {
           const data = await call('/join', 'POST', {
             pool: id,
-            ln_address: this.lnaddress
+            ln_address: address
           })
-          this.qr = {...data, show: true}
+          this.qr = {...data, address, show: true, checking: false}
           timer = setInterval(this.check, 3000)
           await request({
             action: 'payment.subscribe',
-            subscriptionId: 'ticket',
+            subscriptionId: data.payment_hash,
             paymentHash: data.payment_hash
           })
         } finally {
@@ -988,18 +997,19 @@ function game(pool, port) {
       },
       unsubscribe() {
         clearInterval(timer)
+        if (!this.qr.payment_hash) return
         return request({
           action: 'payment.unsubscribe',
-          subscriptionId: 'ticket'
+          subscriptionId: this.qr.payment_hash
         })
       },
       async check() {
-        if (checking || !this.qr.show) return
-        checking = true
-        const hash = this.qr.payment_hash
+        const ticket = this.qr
+        if (ticket.checking || !ticket.show) return
+        ticket.checking = true
         try {
-          const status = await call('/status/' + id + '/' + hash)
-          if (hash !== this.qr.payment_hash) return
+          const status = await call('/status/' + id + '/' + ticket.payment_hash)
+          if (!ticket.show || ticket !== this.qr) return
           if (status.paid) {
             this.qr.show = false
             this.paymentTick = true
@@ -1011,9 +1021,9 @@ function game(pool, port) {
             error(new Error('Payment failed or expired.'))
           }
         } catch (e) {
-          error(e)
+          if (ticket.show && ticket === this.qr) error(e)
         } finally {
-          checking = false
+          ticket.checking = false
         }
       },
       async copyText() {

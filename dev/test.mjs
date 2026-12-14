@@ -169,6 +169,18 @@ try {
           fullPage: true
         })
         if (!legacy) {
+          const address = ui.locator('input[type="text"]').first()
+          const join = ui.getByRole('button', {name: 'Join Satspot'})
+          // Delay the real LNbits requests to cover editing and closing a dialog
+          // while its invoice or status response is still in flight.
+          const pendingJoin = Promise.withResolvers()
+          const releaseJoin = Promise.withResolvers()
+          const joinURL = base + endpoint + '/join'
+          await page.route(joinURL, async route => {
+            pendingJoin.resolve(route.request())
+            await releaseJoin.promise
+            await route.continue()
+          })
           const received = page.waitForResponse(
             r =>
               r.url() === base + endpoint + '/join' &&
@@ -177,16 +189,86 @@ try {
           const socket = page.waitForEvent('websocket', ws =>
             ws.url().includes('/api/v1/payments/ws/')
           )
-          await ui.getByRole('button', {name: 'Join Satspot'}).click()
-          const inv = (await (await received).json()).data
+          await join.click()
+          try {
+            const sent = await Promise.race([
+              pendingJoin.promise,
+              received.then(() => null)
+            ])
+            assert.ok(sent, 'Join request bypassed the delay')
+            assert.equal(sent.postDataJSON().ln_address, 'player@example.org')
+            assert.equal(await address.isEditable(), false)
+          } finally {
+            releaseJoin.resolve()
+          }
+          let inv = (await (await received).json()).data
+          await page.unroute(joinURL)
           await ui.getByText('Pay this invoice to join the game').waitFor()
           await ui.locator('canvas').first().waitFor()
           assert.ok((await socket).url().endsWith(inv.payment_hash))
+          await ui.getByText('player@example.org', {exact: true}).waitFor()
+          await page.waitForTimeout(300)
+          await page.screenshot({path: 'dist/' + name + '-invoice.png'})
+          if (dark) {
+            const path = '/status/' + shared.id + '/' + inv.payment_hash
+            const statusURL = base + endpoint + path
+            const pendingStatus = Promise.withResolvers()
+            const releaseStatus = Promise.withResolvers()
+            // The LNbits service worker handles GETs. Route at the context
+            // level to catch the worker's request as well as a direct GET.
+            await context.route(statusURL, async route => {
+              pendingStatus.resolve(true)
+              await releaseStatus.promise
+              await route.continue()
+            })
+            const response = page.waitForResponse(statusURL)
+            try {
+              const held = await Promise.race([
+                pendingStatus.promise,
+                response.then(() => false)
+              ])
+              assert.ok(held, 'Status request bypassed the delay')
+              await ui.getByRole('button', {name: 'Close', exact: true}).click()
+              await ui.locator('.q-dialog').waitFor({state: 'hidden'})
+              await address.fill('Next@example.org')
+              await pay(inv.payment_request)
+              // Wait for this specific payment to reach the real host before
+              // releasing the old dialog's pending request.
+              for (let n = 0; n < 50; n++) {
+                if ((await call(path, 'GET', undefined, null)).paid) break
+                await page.waitForTimeout(100)
+              }
+              assert.ok((await call(path, 'GET', undefined, null)).paid)
+            } finally {
+              releaseStatus.resolve()
+            }
+            assert.ok((await (await response).json()).data.paid)
+            await context.unroute(statusURL)
+            await page.waitForTimeout(350)
+            assert.equal(await address.inputValue(), 'Next@example.org')
+            assert.equal(
+              await ui.getByText('Invoice paid, you joined the game!').count(),
+              0
+            )
+            const fresh = page.waitForResponse(base + endpoint + '/join')
+            await address.press('Enter')
+            const next = (await (await fresh).json()).data
+            assert.notEqual(next.payment_hash, inv.payment_hash)
+            await ui.getByText('next@example.org', {exact: true}).waitFor()
+            inv = next
+          }
           await pay(inv.payment_request)
           await ui.getByText('Invoice paid, you joined the game!').waitFor()
           assert.equal(
             (await call('/pools/' + shared.id, 'GET', undefined, null)).pot,
-            95
+            dark ? 190 : 95
+          )
+          const pool = (await call('/pools')).find(p => p.id === shared.id)
+          assert.deepEqual(
+            pool.players.sort(),
+            dark
+              ? ['next@example.org', 'player@example.org']
+              : ['player@example.org']
           )
           assert.deepEqual(errors, [])
         }

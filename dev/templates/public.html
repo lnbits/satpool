@@ -43,6 +43,8 @@
         class="q-mt-lg"
         type="text"
         v-model="lnaddress"
+        :readonly="saving || qr.show"
+        @keydown.enter.prevent="joinGame"
         required
       ></q-input>
       <q-btn
@@ -91,7 +93,7 @@
   </q-card-section>
 </q-card>
 
-<q-dialog v-model="qr.show" @hide="unsubscribe" position="top">
+<q-dialog v-model="qr.show" @before-hide="unsubscribe" position="top">
   <q-card class="q-pa-lg q-pt-xl lnbits__dialog-card">
     <q-responsive :ratio="1" class="q-mx-xl q-mb-md">
       <qrcode-vue
@@ -102,6 +104,7 @@
       ></qrcode-vue>
     </q-responsive>
     <div class="text-h6 q-mb-md">Pay this invoice to join the game</div>
+    <div class="text-body2" v-text="qr.address"></div>
     <div class="row q-mt-lg">
       <q-btn outline color="grey" @click="copyInvoice">Copy URL</q-btn>
       <q-btn v-close-popup flat color="grey" class="q-ml-auto">Close</q-btn>

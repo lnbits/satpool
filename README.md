@@ -8,7 +8,7 @@ Host a timed draw. Each paid Lightning invoice adds a ticket to the pool. The wi
 
 Use LNbits dev [d6c8ec177a5409874459ceaccc9b675a5bf65cfd](https://github.com/lnbits/lnbits/commit/d6c8ec177a5409874459ceaccc9b675a5bf65cfd), the earliest build verified here. Its version string is 1.7.1. **The published v1.7.1 lacks required APIs.** Use the pinned dev build until a stable release supports synchronized exports, owner context and source-scoped invoice status.
 
-1. Download `satpool-0.1.0.zip` and `SHA256SUMS` from the [release](https://github.com/lnbits/satpool/releases/tag/v0.1.0). Run `sha256sum -c SHA256SUMS` in the same folder.
+1. Download `satpool-0.1.1.zip` and `SHA256SUMS` from the [release](https://github.com/lnbits/satpool/releases/tag/v0.1.1). Run `sha256sum -c SHA256SUMS` in the same folder.
 2. On the pinned LNbits build, extract the archive to the configured `LNBITS_WASM_EXTENSIONS_PATH` so it contains `satpool/config.json`. Restart LNbits. If using a compatible WASM manifest, install through Extensions and approve the listed permissions instead.
 3. Enable **Sat Pool** for your user. This is a fresh installation with its own storage. It does not import Python extension data.
 
@@ -25,7 +25,7 @@ Use LNbits dev [d6c8ec177a5409874459ceaccc9b675a5bf65cfd](https://github.com/lnb
 
 ## Payout behavior and limitations
 
-A user schedule runs every minute. Closing ends new entries. To avoid excluding a paid player, the draw waits for previously issued invoices to settle or fail. An unresolved invoice may delay the draw. Each paid ticket has an equal chance using host randomness. The winning ticket is saved before attempting any payout.
+A user schedule runs every minute. Closing ends new entries. To avoid excluding a paid player, the draw waits for previously issued invoices to settle or fail. An unresolved invoice may delay the draw. Every join creates a fresh invoice. The address is locked while that request is in flight and appears alongside the QR code. Check it before paying. Closing a QR dialog stops its status checks. It does not cancel the underlying invoice. If you enter again or change the address, only pay the intended invoice. Each paid ticket has an equal chance using host randomness. The winning ticket is saved before attempting any payout.
 
 The prize is the net pot rounded down to whole sats. As in Satspot, a separate transfer to `lnbits@nostr.com` supports LNbits with 2% of the fee. The fee and then the support transfer are rounded down to whole sats. A zero support payment is skipped.
 
@@ -65,11 +65,11 @@ make test-integration
 
 `make check` checks formatting, runs Clippy on native and WASM code and runs Rust unit tests. Edit templates under `dev/templates` and logic in `dev/app.js`. The build precompiles Vue templates for CSP and creates the WASI component. The package target validates the ZIP using registry tooling and writes checksums in `dist`.
 
-The integration target installs the ZIP through a local manifest fixture on a temporary SQLite and FakeWallet instance. It checks permissions, reactivation, owner isolation, concurrent tickets, settlements and a scheduled draw including the support payment. Only the external LNURL network response is substituted. Playwright creates games, joins with Lightning on desktop and mobile, checks payment subscriptions and inspects browser and CSP errors. The test takes several minutes while the scheduler runs. To compare screens, set `SATSPOT_SOURCE` to a clone of Satspot containing commit d4b3eddc02da302baa0494b81bb5be78ef3b6a2f. Paired captures are written under `dist`.
+The integration target installs the ZIP through a local manifest fixture on a temporary SQLite and FakeWallet instance. It checks permissions, reactivation, owner isolation, concurrent tickets, settlements and a scheduled draw including the support payment. Only the external LNURL network response is substituted. Playwright creates games, joins with Lightning on desktop and mobile, checks payment subscriptions and inspects browser and CSP errors. Playwright also delays real join and status requests to verify that closing a dialog and entering another address keeps each payment tied to the correct ticket. The test takes several minutes while the scheduler runs. To compare screens, set `SATSPOT_SOURCE` to a clone of Satspot containing commit d4b3eddc02da302baa0494b81bb5be78ef3b6a2f. Paired captures are written under `dist`.
 
 ## Release
 
-Update the manifest, Cargo and npm versions, lockfiles, runtime files and release notes. Push to main and wait for CI. After review, push a new tag matching the version, for example `git tag v0.1.0 && git push origin v0.1.0`. The release job publishes the ZIP and SHA256SUMS from the successful verification job. Download the assets again and verify the checksum before proposing a compatible registry entry.
+Update the manifest, Cargo and npm versions, lockfiles, runtime files and release notes. Push to main and wait for CI. After review, push a new tag matching the version, for example `git tag v0.1.1 && git push origin v0.1.1`. The release job publishes the ZIP and SHA256SUMS from the successful verification job. Download the assets again and verify the checksum before proposing a compatible registry entry.
 
 ## Attribution
 
