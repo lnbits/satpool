@@ -127,6 +127,21 @@ pub enum State {
     },
 }
 impl State {
+    pub fn claim(&mut self, recipient: &str, sats: u64, hash: &str) -> Result<()> {
+        let (address, amount, stage) = self.transfer().ok_or("Missing payout.")?;
+        if address != recipient
+            || amount != sats
+            || *stage != Transfer::Ready
+            || hash.len() != 64
+            || !hash.bytes().all(|c| c.is_ascii_hexdigit())
+        {
+            return Err("Invalid payout claim.");
+        }
+        *stage = Transfer::Submitted {
+            hash: hash.to_owned(),
+        };
+        Ok(())
+    }
     pub fn finished(&self) -> bool {
         match self {
             Self::Open => false,

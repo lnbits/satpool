@@ -124,3 +124,22 @@ fn failed_payment_requires_owner_review() {
             .is_err()
     );
 }
+
+#[test]
+fn payout_claim_is_bound_and_survives_reload() {
+    let mut t = ticket("first");
+    t.paid = true;
+    let mut draw = select(&pool(), &[t], 1).unwrap();
+    let hash = "a".repeat(64);
+    assert!(draw.claim("other@example.invalid", 950, &hash).is_err());
+    assert!(draw.claim("first@example.invalid", 949, &hash).is_err());
+    assert!(draw.claim("first@example.invalid", 950, "").is_err());
+    draw.claim("first@example.invalid", 950, &hash).unwrap();
+    let mut resumed: State = serde_json::from_str(&serde_json::to_string(&draw).unwrap()).unwrap();
+    assert!(
+        resumed
+            .claim("first@example.invalid", 950, &"b".repeat(64))
+            .is_err()
+    );
+    assert_eq!(*resumed.transfer().unwrap().2, Transfer::Submitted { hash });
+}

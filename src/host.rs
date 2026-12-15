@@ -17,7 +17,12 @@ pub fn now() -> u64 {
 }
 
 pub fn get<T: DeserializeOwned>(table: &str, id: &str) -> Result<T> {
+    get_in(table, id, None)
+}
+
+pub fn get_in<T: DeserializeOwned>(table: &str, id: &str, tx_id: Option<&str>) -> Result<T> {
     let row = wit::storage_get(&wit::StorageGetRequest {
+        tx_id: tx_id.map(str::to_owned),
         table: table.into(),
         id: id.into(),
     });
@@ -26,8 +31,13 @@ pub fn get<T: DeserializeOwned>(table: &str, id: &str) -> Result<T> {
 }
 
 pub fn set(table: &str, row: &impl Serialize) -> Result<()> {
+    set_in(table, row, None)
+}
+
+pub fn set_in(table: &str, row: &impl Serialize, tx_id: Option<&str>) -> Result<()> {
     let data_json = serde_json::to_string(row).map_err(|_| "Invalid row.")?;
     if !wit::storage_set(&wit::StorageSetRequest {
+        tx_id: tx_id.map(str::to_owned),
         table: table.into(),
         data_json,
     })
@@ -51,9 +61,18 @@ pub fn remove(table: &str, id: &str) -> Result<()> {
 }
 
 pub fn list<T: DeserializeOwned>(table: &str, filters: Value) -> Result<Vec<T>> {
+    list_in(table, filters, None)
+}
+
+pub fn list_in<T: DeserializeOwned>(
+    table: &str,
+    filters: Value,
+    tx_id: Option<&str>,
+) -> Result<Vec<T>> {
     let mut rows = Vec::new();
     loop {
         let page = wit::storage_get_paginated(&wit::StoragePaginatedRequest {
+            tx_id: tx_id.map(str::to_owned),
             table: table.into(),
             filters_json: filters.to_string(),
             search: String::new(),
@@ -150,7 +169,12 @@ pub fn ensure_job() -> Result<()> {
 }
 
 pub fn exists(table: &str, id: &str) -> bool {
+    exists_in(table, id, None)
+}
+
+pub fn exists_in(table: &str, id: &str, tx_id: Option<&str>) -> bool {
     wit::storage_get(&wit::StorageGetRequest {
+        tx_id: tx_id.map(str::to_owned),
         table: table.into(),
         id: id.into(),
     })
@@ -186,8 +210,17 @@ pub fn offer(wallet: &str, address: &str, sats: u64) -> Result<(String, String)>
         return Err("Wrong invoice amount.");
     }
     let hash = lightning::invoice_payment_hash(&request).payment_hash;
-    if exists("tickets", &hash) || exists("outgoing", &hash) {
-        return Err("Duplicate payment hash.");
-    }
     Ok((request.bolt11, hash))
+}
+
+pub fn transaction<T>(op: impl FnOnce(&str) -> Result<T>) -> Result<T> {
+    let tx = wit::storage_start_transaction();
+    match op(&tx.tx_id) {
+        Ok(value) if wit::storage_commit_transaction(&tx).ok => Ok(value),
+        Ok(_) => Err("Storage commit failed."),
+        Err(error) => {
+            wit::storage_rollback_transaction(&tx);
+            Err(error)
+        }
+    }
 }

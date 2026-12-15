@@ -134,22 +134,44 @@ pub fn draw(_: Value) -> Result {
             for t in rows.iter_mut().filter(|t| !t.paid && !t.failed).take(30) {
                 settle(&p, t)?;
             }
-            current = select(&p, &rows, random()?)?;
+            current = transaction(|tx| {
+                p = get_in("pools", &p.id, Some(tx))?;
+                let saved = state(&p)?;
+                if saved != State::Open {
+                    return Ok(saved);
+                }
+                let tickets = list_in("tickets", json!({"pool":p.id}), Some(tx))?;
+                let drawn = select(&p, &tickets, random()?)?;
+                if drawn != State::Open {
+                    persist_in(&mut p, &drawn, Some(tx))?;
+                }
+                Ok(drawn)
+            })?;
             if current == State::Open {
                 continue;
             }
-            persist(&mut p, &current)?;
         }
         if let Some((address, amount, Transfer::Ready)) = current.transfer() {
             let Ok((bolt11, hash)) = offer(&p.wallet, address, amount) else {
                 continue;
             };
-            let (_, _, stage) = current.transfer().ok_or("Missing payout.")?;
-            *stage = Transfer::Submitted { hash: hash.clone() };
-            // The marker is durable before invoking the host. A timeout may
-            // leave this transfer unresolved but cannot cause a second send.
-            set("outgoing", &json!({"id":hash,"pool":p.id}))?;
-            persist(&mut p, &current)?;
+            // The invoice fetch is outside the lock. Recheck both the
+            // obligation and its hash before making the wallet call.
+            let address = address.to_owned();
+            current = transaction(|tx| {
+                let mut pool: Pool = get_in("pools", &p.id, Some(tx))?;
+                let mut saved = state(&pool)?;
+                if saved != current || pool.wallet != p.wallet {
+                    return Err("Pool changed while fetching invoice.");
+                }
+                if exists_in("tickets", &hash, Some(tx)) || exists_in("outgoing", &hash, Some(tx)) {
+                    return Err("Duplicate payment hash.");
+                }
+                saved.claim(&address, amount, &hash)?;
+                set_in("outgoing", &json!({"id":hash,"pool":pool.id}), Some(tx))?;
+                persist_in(&mut pool, &saved, Some(tx))?;
+                Ok(saved)
+            })?;
             let result = wit::pay_invoice(&wit::PayInvoiceRequest {
                 wallet_id: p.wallet.clone(),
                 payment_request: bolt11,
@@ -240,8 +262,11 @@ fn state(p: &Pool) -> Result<State> {
     serde_json::from_str(&p.state).map_err(|_| "Invalid pool state.")
 }
 fn persist(p: &mut Pool, state: &State) -> Result<()> {
+    persist_in(p, state, None)
+}
+fn persist_in(p: &mut Pool, state: &State, tx: Option<&str>) -> Result<()> {
     p.state = serde_json::to_string(state).map_err(|_| "Invalid pool state.")?;
-    set("pools", p)
+    set_in("pools", p, tx)
 }
 fn settle(p: &Pool, t: &mut Ticket) -> Result<()> {
     if t.pool != p.id {

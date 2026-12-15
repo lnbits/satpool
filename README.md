@@ -6,9 +6,9 @@ Host a timed draw. Each paid Lightning invoice adds a ticket to the pool. The wi
 
 ## Installation and compatibility
 
-Use LNbits dev [d6c8ec177a5409874459ceaccc9b675a5bf65cfd](https://github.com/lnbits/lnbits/commit/d6c8ec177a5409874459ceaccc9b675a5bf65cfd), the earliest build verified here. Its version string is 1.7.1. **The published v1.7.1 lacks required APIs.** Use the pinned dev build until a stable release supports synchronized exports, owner context and source-scoped invoice status.
+Use LNbits dev [2b9cbbbd4a6a179c1669b3efc7d209251c32fa5d](https://github.com/lnbits/lnbits/commit/2b9cbbbd4a6a179c1669b3efc7d209251c32fa5d), the earliest build verified here. Its version string is 1.7.1. **The published v1.7.1 lacks required APIs.** Use the pinned dev build until a stable release supports synchronized exports, owner context and source-scoped invoice status.
 
-1. Download `satpool-0.1.1.zip` and `SHA256SUMS` from the [release](https://github.com/lnbits/satpool/releases/tag/v0.1.1). Run `sha256sum -c SHA256SUMS` in the same folder.
+1. Download `satpool-0.1.2.zip` and `SHA256SUMS` from the [release](https://github.com/lnbits/satpool/releases/tag/v0.1.2). Run `sha256sum -c SHA256SUMS` in the same folder.
 2. On the pinned LNbits build, extract the archive to the configured `LNBITS_WASM_EXTENSIONS_PATH` so it contains `satpool/config.json`. Restart LNbits. If using a compatible WASM manifest, install through Extensions and approve the listed permissions instead.
 3. Enable **Sat Pool** for your user. This is a fresh installation with its own storage. It does not import Python extension data.
 
@@ -38,6 +38,7 @@ The LNbits sandbox places dialogs below the host header and scrolls inside the e
 | Permission | Purpose |
 | --- | --- |
 | `ext.storage.read`, `ext.storage.write` | Read and update owner-scoped games, tickets and payout records. |
+| `ext.storage.transaction` | Commit the draw and reserve each payout with its unique invoice hash. |
 | `wallet.list` | Select a Lightning wallet owned by the organizer. |
 | `wallet.create_invoice_public` | Create buy-in invoices for the selected pool only. |
 | `wallet.invoice_status` | Verify each settlement against the pool and expected amount. |
@@ -69,7 +70,7 @@ The integration target installs the ZIP through a local manifest fixture on a te
 
 ## Release
 
-Update the manifest, Cargo and npm versions, lockfiles, runtime files and release notes. Push to main and wait for CI. After review, push a new tag matching the version, for example `git tag v0.1.1 && git push origin v0.1.1`. The release job publishes the ZIP and SHA256SUMS from the successful verification job. Download the assets again and verify the checksum before proposing a compatible registry entry.
+Update the manifest, Cargo and npm versions, lockfiles, runtime files and release notes. Push to main and wait for CI. After review, push a new tag matching the version, for example `git tag v0.1.2 && git push origin v0.1.2`. The release job publishes the ZIP and SHA256SUMS from the successful verification job. Download the assets again and verify the checksum before proposing a compatible registry entry.
 
 ## Attribution
 
