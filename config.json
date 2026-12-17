@@ -3,8 +3,8 @@
   "name": "Sat Pool",
   "short_description": "Run timed pools with Lightning buy-ins and automatic winner payments.",
   "tile": "/ext-assets/satpool/assets/icon.png",
-  "version": "0.1.2",
-  "min_lnbits_version": "1.7.1",
+  "version": "0.1.3",
+  "min_lnbits_version": "1.8.0-rc1",
   "extension_type": "wasm",
   "contributors": [
     {
